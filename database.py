@@ -44,34 +44,69 @@ def initialize_database():
 def register_question(question_id):
     conn = get_connection()
 
+    cooldown_until = (datetime.now(timezone.utc) + timedelta(days=1)).strftime(
+        "%Y-%m-%d %H:%M:%S"
+    )
+
     conn.execute(
         """
-        INSERT INTO questions (id)
-        VALUES (?)
+        INSERT INTO questions (id, cooldown_until)
+        VALUES (?, ?)
         ON CONFLICT(id) DO NOTHING
-    """,
-        (question_id,),
+        """,
+        (question_id, cooldown_until),
     )
 
     conn.commit()
     conn.close()
 
 
+# This is a function to get a question by its ID.
+# It is not used in the main application flow but can be useful for testing or debugging purposes.
 def get_question(question_id):
     conn = get_connection()
 
-    cursor = conn.execute(
-        """
-        SELECT * FROM questions
-        WHERE id = ?
-    """,
-        (question_id,),
-    )
+    try:
+        cursor = conn.execute(
+            """
+            SELECT * FROM questions
+            WHERE id = ?
+            """,
+            (question_id,),
+        )
 
-    question = cursor.fetchone()
+        return cursor.fetchone()
 
-    conn.close()
-    return question
+    finally:
+        conn.close()
+
+
+def get_next_question():
+    conn = get_connection()
+
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+
+    try:
+        cursor = conn.execute(
+            """
+            SELECT *
+            FROM questions
+            WHERE cooldown_until IS NULL
+                OR cooldown_until <= ?
+            ORDER BY
+                weight DESC,
+                last_reviewed_at ASC,
+                created_at ASC,
+                id ASC
+            LIMIT 1
+            """,
+            (now,),
+        )
+
+        return cursor.fetchone()
+
+    finally:
+        conn.close()
 
 
 def review_question(question_id, result):
@@ -142,6 +177,31 @@ def review_question(question_id, result):
     except Exception:
         conn.rollback()
         raise
+
+    finally:
+        conn.close()
+
+
+def get_review_history(question_id=None):
+    conn = get_connection()
+
+    try:
+        if question_id is not None:
+            cursor = conn.execute(
+                """
+                SELECT * FROM review_history
+                WHERE question_id = ?
+                ORDER BY reviewed_at DESC, id DESC
+            """,
+                (question_id,),
+            )
+        else:
+            cursor = conn.execute("""
+                SELECT * FROM review_history
+                ORDER BY reviewed_at DESC, id DESC
+            """)
+
+        return cursor.fetchall()
 
     finally:
         conn.close()
