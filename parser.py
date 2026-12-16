@@ -141,8 +141,7 @@ def load_entries(directory: Path) -> dict[str, dict[str, str]]:
 
 
 if __name__ == "__main__":
-    if __name__ == "__main__":
-        entries = load_entries(Path("tests/fixtures/Active_Recall"))
+    entries = load_entries(Path("tests/fixtures/Active_Recall"))
 
-        print(entries)
-        print(f"Total questions: {len(entries)}")
+    print(entries)
+    print(f"Total questions: {len(entries)}")

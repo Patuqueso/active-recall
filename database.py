@@ -18,7 +18,9 @@ def initialize_database():
                 CHECK(weight BETWEEN 1 AND 10),
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             last_reviewed_at TEXT,
-            cooldown_until TEXT
+            cooldown_until TEXT,
+            is_active INTEGER NOT NULL DEFAULT 1
+                CHECK(is_active IN (0, 1))  
         )
     """)
 
@@ -52,7 +54,8 @@ def register_question(question_id):
         """
         INSERT INTO questions (id, cooldown_until)
         VALUES (?, ?)
-        ON CONFLICT(id) DO NOTHING
+        ON CONFLICT(id) DO UPDATE SET is_active = 1
+        WHERE is_active = 0
         """,
         (question_id, cooldown_until),
     )
@@ -91,8 +94,8 @@ def get_next_question():
             """
             SELECT *
             FROM questions
-            WHERE cooldown_until IS NULL
-                OR cooldown_until <= ?
+            WHERE (cooldown_until IS NULL OR cooldown_until <= ?)
+                AND is_active = 1
             ORDER BY
                 weight DESC,
                 last_reviewed_at ASC,
@@ -203,5 +206,26 @@ def get_review_history(question_id=None):
 
         return cursor.fetchall()
 
+    finally:
+        conn.close()
+
+
+def deactivate_missing_questions(question_ids):
+    conn = get_connection()
+
+    try:
+        placeholders = ", ".join(["?"] * len(question_ids))
+
+        conn.execute(
+            f"""
+            UPDATE questions
+            SET is_active = 0
+            WHERE id NOT IN ({placeholders})
+            AND is_active = 1
+        """,
+            question_ids,
+        )
+
+        conn.commit()
     finally:
         conn.close()

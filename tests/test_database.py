@@ -216,43 +216,6 @@ def test_get_next_question_highest_eligible_weight():
     assert question[1] == 8
 
 
-def test_get_next_question_highest_eligible_weight():
-    database.register_question("TEST-009")
-    database.register_question("TEST-010")
-    database.register_question("TEST-011")
-
-    conn = database.get_connection()
-
-    try:
-        conn.execute("""
-            UPDATE questions
-            SET weight = 5, cooldown_until = '2000-01-01 00:00:00'
-            WHERE id = 'TEST-009'
-        """)
-
-        conn.execute("""
-            UPDATE questions
-            SET weight = 8, cooldown_until = '2000-01-01 00:00:00'
-            WHERE id = 'TEST-010'
-        """)
-
-        conn.execute("""
-            UPDATE questions
-            SET weight = 10, cooldown_until = '2999-01-01 00:00:00'
-            WHERE id = 'TEST-011'
-        """)
-
-        conn.commit()
-    finally:
-        conn.close()
-
-    question = database.get_next_question()
-
-    assert question is not None
-    assert question[0] == "TEST-010"
-    assert question[1] == 8
-
-
 def test_get_next_question_review_date_priority():
     database.register_question("TEST-009")
     database.register_question("TEST-010")
@@ -345,5 +308,94 @@ def test_get_next_question_tie_breakers():
         assert question is not None
         assert question[0] == "TEST-009"
 
+    finally:
+        conn.close()
+
+
+def test_deactivate_missing_questions():
+
+    database.register_question("TEST-012")
+    database.register_question("TEST-013")
+
+    database.deactivate_missing_questions(["TEST-013"])
+    question = database.get_question("TEST-012")
+    assert question is not None
+    assert question[5] == 0
+
+    question = database.get_question("TEST-013")
+    assert question is not None
+    assert question[5] == 1
+
+
+def test_deactivate_missing_questions_empty_list():
+    database.register_question("TEST-014")
+    database.register_question("TEST-015")
+
+    database.deactivate_missing_questions([])
+    question = database.get_question("TEST-014")
+    assert question is not None
+    assert question[5] == 0
+
+    question = database.get_question("TEST-015")
+    assert question is not None
+    assert question[5] == 0
+
+
+def test_reactivate_question_preserves_state():
+    database.register_question("TEST-016")
+    database.review_question("TEST-016", "forgotten")
+
+    question_before_deactivation = database.get_question("TEST-016")
+    history_before_deactivation = database.get_review_history("TEST-016")
+
+    assert len(history_before_deactivation) == 1
+
+    database.deactivate_missing_questions([])
+
+    question_after_deactivation = database.get_question("TEST-016")
+    assert question_after_deactivation is not None
+    assert question_after_deactivation[5] == 0
+
+    database.register_question("TEST-016")
+
+    question_after_reactivation = database.get_question("TEST-016")
+    assert question_after_reactivation is not None
+    assert question_after_reactivation == question_before_deactivation
+
+    history_after_reactivation = database.get_review_history("TEST-016")
+    assert history_after_reactivation is not None
+    assert history_after_reactivation == history_before_deactivation
+
+
+def test_get_next_question_excludes_inactive_questions():
+
+    database.register_question("TEST-017")
+    database.register_question("TEST-018")
+
+    conn = database.get_connection()
+
+    try:
+        database.review_question("TEST-017", "forgotten")
+
+        conn.execute("""
+                UPDATE questions
+                SET cooldown_until = NULL
+                WHERE id = 'TEST-017'
+                """)
+
+        conn.execute("""
+                UPDATE questions
+                SET cooldown_until = NULL
+                WHERE id = 'TEST-018'
+                """)
+
+        conn.commit()
+
+        database.deactivate_missing_questions(["TEST-018"])
+
+        next_question = database.get_next_question()
+
+        assert next_question is not None
+        assert next_question[0] == "TEST-018"
     finally:
         conn.close()
