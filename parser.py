@@ -1,5 +1,5 @@
 from pathlib import Path
-
+import sys
 import yaml
 
 
@@ -121,10 +121,10 @@ def load_entries(directory: Path) -> dict[str, dict[str, str]]:
     notes = scan_notes(directory)
     all_entries = {}
     for note in notes:
-        print(f"Processing note: {note}")
+        print(f"Processing note: {note}", file=sys.stderr)
         result = read_note(note)
         if result is None:
-            print(f"Failed to read note: {note}")
+            print(f"Failed to read note: {note}", file=sys.stderr)
             continue
         metadata, body = result
 
