@@ -1,0 +1,8 @@
+services:
+  active-recall:
+    image: active-recall:local
+    build:
+      context: .
+    volumes:
+      - ./data:/data
+      - ${NOTES_PATH:?NOTES_PATH must be set}:/notes:ro
